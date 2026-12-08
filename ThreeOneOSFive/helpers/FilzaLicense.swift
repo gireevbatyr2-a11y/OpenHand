@@ -242,7 +242,80 @@ enum FilzaLicense {
         return resolved.absoluteString
     }
 
+    // MARK: - Offline bundled catalog
+    //
+    // The app ships the PatchHub catalog, packages and icons inside
+    // LocalCatalog/ so it works without any network. When that bundle is
+    // present the online feed is never contacted.
+
+    static var hasBundledCatalog: Bool { bundledCatalogURL != nil }
+
+    private static let bundledCatalogFolder = "LocalCatalog"
+
+    private static var bundledCatalogURL: URL? {
+        Bundle.main.url(forResource: "catalog", withExtension: "json", subdirectory: bundledCatalogFolder)
+    }
+
+    private static func bundledIconURL(forID id: String) -> URL? {
+        Bundle.main.url(forResource: id, withExtension: "img", subdirectory: "\(bundledCatalogFolder)/icons")
+    }
+
+    private static func bundledPackageData(for item: CatalogItem) -> Data? {
+        guard let url = Bundle.main.url(
+            forResource: item.id,
+            withExtension: "pkg",
+            subdirectory: "\(bundledCatalogFolder)/packages"
+        ) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private static func catalogItem(from o: [String: Any]) -> CatalogItem? {
+        guard (o["maintenance"] as? Bool) != true,
+              let id = o["id"] as? String,
+              let feature = o["feature"] as? String,
+              let category = PatchCatalog.Category(remoteFeature: feature),
+              let packageURL = patchHubResolvedURL(o["packageURL"] as? String, baseURL: patchHubBaseURL),
+              let file = o["packageFilename"] as? String,
+              !file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let iconURL = bundledIconURL(forID: id)?.absoluteString
+            ?? patchHubResolvedURL(o["iconURL"] as? String, baseURL: patchHubBaseURL)
+        return CatalogItem(
+            id: id,
+            name: o["name"] as? String ?? id,
+            img: iconURL,
+            url: packageURL,
+            file: file,
+            cat: category.rawValue,
+            // PatchHub publishes `password`; accept its storage name as
+            // a compatibility fallback so a VPS with the newer API
+            // cannot silently drop the automatic unlock credential.
+            password: (o["password"] as? String) ?? (o["packagePassword"] as? String),
+            extra: o["extra"] as? Bool,
+            rank: o["rank"] as? Int,
+            packageSize: o["packageSize"] as? Int,
+            packageSha256: o["packageSha256"] as? String,
+            isPasswordProtected: o["isPasswordProtected"] as? Bool
+        )
+    }
+
+    private static func parseCatalog(_ data: Data) -> (items: [CatalogItem], empty: Bool)? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let arr = obj["patches"] as? [[String: Any]] else { return nil }
+        return (arr.compactMap(catalogItem(from:)), arr.isEmpty)
+    }
+
+    private static func bundledCatalog() -> Catalog? {
+        guard let url = bundledCatalogURL,
+              let data = try? Data(contentsOf: url),
+              let parsed = parseCatalog(data),
+              !parsed.items.isEmpty else { return nil }
+        return Catalog(items: parsed.items)
+    }
+
     static func fetchCatalog() async -> (catalog: Catalog?, failureMessage: String?) {
+        if let bundled = bundledCatalog() {
+            return (bundled, nil)
+        }
         do {
             var req = URLRequest(url: catalogURL)
             req.timeoutInterval = 30
@@ -268,41 +341,13 @@ enum FilzaLicense {
                 log("catalog request rejected with HTTP \(http.statusCode)")
                 return (nil, message)
             }
-            guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let arr = obj["patches"] as? [[String: Any]] else {
+            guard let parsed = parseCatalog(data) else {
                 return (nil, "O PatchHub enviou uma lista de patches inválida.")
             }
-            let items = arr.compactMap { o -> CatalogItem? in
-                guard (o["maintenance"] as? Bool) != true,
-                      let id = o["id"] as? String,
-                      let feature = o["feature"] as? String,
-                      let category = PatchCatalog.Category(remoteFeature: feature),
-                      let packageURL = patchHubResolvedURL(o["packageURL"] as? String, baseURL: patchHubBaseURL),
-                      let file = o["packageFilename"] as? String,
-                      !file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                let iconURL = patchHubResolvedURL(o["iconURL"] as? String, baseURL: patchHubBaseURL)
-                return CatalogItem(
-                    id: id,
-                    name: o["name"] as? String ?? id,
-                    img: iconURL,
-                    url: packageURL,
-                    file: file,
-                    cat: category.rawValue,
-                    // PatchHub publishes `password`; accept its storage name as
-                    // a compatibility fallback so a VPS with the newer API
-                    // cannot silently drop the automatic unlock credential.
-                    password: (o["password"] as? String) ?? (o["packagePassword"] as? String),
-                    extra: o["extra"] as? Bool,
-                    rank: o["rank"] as? Int,
-                    packageSize: o["packageSize"] as? Int,
-                    packageSha256: o["packageSha256"] as? String,
-                    isPasswordProtected: o["isPasswordProtected"] as? Bool
-                )
-            }
-            guard arr.isEmpty || !items.isEmpty else {
+            guard parsed.empty || !parsed.items.isEmpty else {
                 return (nil, "O site listou patches, mas nenhum tem categoria, URL HTTPS e nome de arquivo compatíveis com o app.")
             }
-            return (Catalog(items: items), nil)
+            return (Catalog(items: parsed.items), nil)
         } catch {
             log("catalog request failed: \(error.localizedDescription)")
             return (nil, "Não foi possível conectar ao PatchHub. Verifique a conexão e tente novamente.")
@@ -312,16 +357,15 @@ enum FilzaLicense {
     /// Download and validate one package from the public PatchHub feed.
     @discardableResult
     static func downloadItem(_ item: CatalogItem) async -> PatchHubDownloadOutcome {
+        // Offline: install straight from the bundled package when present.
+        if let bundled = bundledPackageData(for: item) {
+            return installPackage(data: bundled, item: item)
+        }
         guard let url = URL(string: item.url),
               url.scheme?.lowercased() == "https",
               url.host?.lowercased() == patchHubBaseURL.host?.lowercased() else {
             return .failure("O link do pacote não usa HTTPS no domínio autorizado do PatchHub.")
         }
-        guard let destDir = try? PatchProjectLibrary.packageRootURL() else {
-            return .failure("Não foi possível abrir o cache protegido do app.")
-        }
-        let filename = item.localFilename
-        let dest = destDir.appendingPathComponent(filename)
         var stage = "download request"
         do {
             let config = URLSessionConfiguration.ephemeral
@@ -344,7 +388,24 @@ enum FilzaLicense {
                 return .failure("O servidor PatchHub respondeu HTTP \(http.statusCode).")
             }
             let data = try Data(contentsOf: tmp, options: .mappedIfSafe)
-            stage = "package validation"
+            return installPackage(data: data, item: item)
+        } catch {
+            let nsError = error as NSError
+            log("catalog download failed for item \(item.id) at \(stage) (domain=\(nsError.domain), code=\(nsError.code))")
+            return .failure(downloadFailureMessage(error, stage: stage))
+        }
+    }
+
+    /// Validate, decode and store one package (bundled or downloaded) in the
+    /// protected cache so the rest of the pipeline is identical either way.
+    private static func installPackage(data: Data, item: CatalogItem) -> PatchHubDownloadOutcome {
+        guard let destDir = try? PatchProjectLibrary.packageRootURL() else {
+            return .failure("Não foi possível abrir o cache protegido do app.")
+        }
+        let filename = item.localFilename
+        let dest = destDir.appendingPathComponent(filename)
+        var stage = "package validation"
+        do {
             if let expectedSize = item.packageSize, data.count != expectedSize {
                 return .failure("O tamanho do pacote recebido não corresponde ao catálogo.")
             }
@@ -388,7 +449,7 @@ enum FilzaLicense {
             return .success(dest)
         } catch {
             let nsError = error as NSError
-            log("catalog download failed for item \(item.id) at \(stage) (domain=\(nsError.domain), code=\(nsError.code))")
+            log("catalog install failed for item \(item.id) at \(stage) (domain=\(nsError.domain), code=\(nsError.code))")
             return .failure(downloadFailureMessage(error, stage: stage))
         }
     }

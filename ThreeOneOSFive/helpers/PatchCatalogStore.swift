@@ -127,6 +127,7 @@ final class PatchCatalogStore: ObservableObject {
     }
 
     private func listenForCatalogChanges() async {
+        guard !FilzaLicense.hasBundledCatalog else { return }
         let endpoint = FilzaLicense.patchHubBaseURL.appendingPathComponent("api/mobile/patches/events")
         while !Task.isCancelled {
             do {

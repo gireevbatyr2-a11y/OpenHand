@@ -91,8 +91,8 @@ def main() -> int:
     require('static let patchHubBaseURL = URL(string: "https://painel.proxysystem.org/catalogo/patches76")!' in license
             and 'static let catalogURL = patchHubBaseURL.appendingPathComponent("api/mobile/catalog")' in license
             and 'URLRequest(url: catalogURL)' in license_catalog
-            and 'obj["patches"]' in license_catalog
-            and '"feature"' in license_catalog and '"packageURL"' in license_catalog,
+            and 'obj["patches"]' in license
+            and '"feature"' in license and '"packageURL"' in license,
             "client consumes the /api/mobile/catalog JSON route and maps feature/package fields")
     tutorial_client = read("ThreeOneOSFive/TutorialsView.swift")
     updates_client = read("ThreeOneOSFive/helpers/Utils.swift")

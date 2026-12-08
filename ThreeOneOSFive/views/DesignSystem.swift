@@ -661,6 +661,10 @@ final class PatchIconLoader: ObservableObject {
     }
 
     private nonisolated static func readOrFetchData(for url: URL, diskURL: URL) async -> Data? {
+        if url.isFileURL {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return thumbnailData(from: data)
+        }
         if let data = try? Data(contentsOf: diskURL),
            let thumbnail = thumbnailData(from: data) {
             if thumbnail != data { try? thumbnail.write(to: diskURL, options: .atomic) }

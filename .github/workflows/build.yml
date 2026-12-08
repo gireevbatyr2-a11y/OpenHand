@@ -185,7 +185,8 @@ jobs:
         run: |
           set -euo pipefail
           APP_PATH="${{ steps.app.outputs.app_path }}"
-          EMBEDDED_PATCHES=$(find "$APP_PATH" -type f \( -name '*.bin' -o -name '*.3105' -o -name '*.dat' -o -name '*.r7v' \) -print)
+          # LocalCatalog/ carries the intentionally bundled offline catalog.
+          EMBEDDED_PATCHES=$(find "$APP_PATH" -type f \( -name '*.bin' -o -name '*.3105' -o -name '*.dat' -o -name '*.r7v' \) -not -path '*/LocalCatalog/*' -print)
           BAD_PATCHES=""
           while IFS= read -r candidate; do
             [ -z "$candidate" ] && continue
