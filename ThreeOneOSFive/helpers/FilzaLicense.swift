@@ -21,7 +21,7 @@ enum PatchHubDownloadOutcome: Sendable {
 /// the authenticated PatchHub feed.
 enum FilzaLicense {
     static let keyValidationEndpoint = URL(string: "https://proxysystem.org/api/trpc/proxyKeys.publicCheckKey")!
-    static let patchHubBaseURL = URL(string: "https://painel.proxysystem.org")!
+    static let patchHubBaseURL = URL(string: "https://painel.proxysystem.org/catalogo/patches76")!
     static let timeout: TimeInterval = 15
 
     private static func log(_ message: String) {
