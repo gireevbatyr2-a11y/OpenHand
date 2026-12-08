@@ -10,8 +10,6 @@ struct ThreeOneOSFiveApp: App {
 	@AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
 	@AppStorage("filza.appearance") private var appearance = "system"
     @State private var updateOffer: AppUpdateChecker.Offer?
-    @State private var calculatorUnlocked = false
-    @State private var hasAuthenticated = false
     @State private var hasSelectedGame = false
     @State private var securityBlocked: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -56,20 +54,6 @@ struct ThreeOneOSFiveApp: App {
             Group {
                 if securityBlocked {
                     SecurityBlockedView()
-                } else if !calculatorUnlocked {
-                    CalculadoraIPhoneView {
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            calculatorUnlocked = true
-                        }
-                    }
-                } else if !hasAuthenticated || !licenseManager.isActive {
-                    // Toda instalação deve validar a key pela API antes de abrir os patches.
-                    LicenseActivationView(manager: licenseManager) {
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            hasAuthenticated = true
-                            hasSelectedGame = false
-                        }
-                    }
                 } else if !hasSelectedGame {
                     GameSelectionView {
                         withAnimation(.easeInOut(duration: 0.22)) {
@@ -114,12 +98,6 @@ struct ThreeOneOSFiveApp: App {
                     try? await Task.sleep(nanoseconds: 300_000_000_000)
                     guard !Task.isCancelled else { continue }
                     checkForUpdate()
-                }
-            }
-            .onChange(of: licenseManager.isActive) { isActive in
-                if !isActive {
-                    hasAuthenticated = false
-                    hasSelectedGame = false
                 }
             }
             .onChange(of: scenePhase) { phase in

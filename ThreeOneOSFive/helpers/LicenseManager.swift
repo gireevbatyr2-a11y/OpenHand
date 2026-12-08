@@ -18,11 +18,16 @@ final class LicenseManager: ObservableObject {
     private let expirationAccount = "license-key-expiration"
     private var lastAttemptAt: Date?
 
+    /// The app runs without a license key. The server catalog/patches stay
+    /// active; the key gate never fails closed or purges the catalog.
+    static let licenseGateDisabled = true
+
     init() {
         if let storedExpiration = string(for: expirationAccount) {
             expirationDate = Self.parseDate(storedExpiration)
         }
-        isActive = hasRememberedValidKey && (expirationDate.map { $0 > Date() } ?? true)
+        isActive = Self.licenseGateDisabled
+            || (hasRememberedValidKey && (expirationDate.map { $0 > Date() } ?? true))
         if !isActive { clearPatchSession() }
     }
 
@@ -32,6 +37,11 @@ final class LicenseManager: ObservableObject {
     }
 
     func beginLaunchSession() {
+        if Self.licenseGateDisabled {
+            isActive = true
+            message = nil
+            return
+        }
         // Re-validate on every launch; don't trust stale local state alone.
         isActive = false
         if hasRememberedValidKey, string(for: keyAccount) != nil {
@@ -48,11 +58,13 @@ final class LicenseManager: ObservableObject {
     /// without clearing the current UI session. Calling beginLaunchSession here
     /// would set isActive=false synchronously and present the login again.
     func refreshInForeground() {
+        guard !Self.licenseGateDisabled else { return }
         guard hasRememberedValidKey, string(for: keyAccount) != nil else { return }
         Task { await revalidateStoredKey() }
     }
 
     func activate(key: String) {
+        guard !Self.licenseGateDisabled else { return }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isBusy else { return }
         if let lastAttemptAt, Date().timeIntervalSince(lastAttemptAt) < 1 {
