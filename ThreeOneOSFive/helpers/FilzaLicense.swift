@@ -243,11 +243,7 @@ enum FilzaLicense {
 
     static func fetchCatalog() async -> (catalog: Catalog?, failureMessage: String?) {
         do {
-            let catalogURL = patchHubBaseURL
-                .appendingPathComponent("api")
-                .appendingPathComponent("mobile")
-                .appendingPathComponent("catalog")
-            var req = URLRequest(url: catalogURL)
+            var req = URLRequest(url: patchHubBaseURL)
             req.timeoutInterval = 30
             req.setValue("application/json", forHTTPHeaderField: "Accept")
             let (data, response) = try await URLSession.shared.data(for: req)

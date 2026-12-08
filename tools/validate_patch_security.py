@@ -88,11 +88,20 @@ def main() -> int:
             "catalog accepts only already-activated legacy reseller keys and does not consume unused keys")
     license_catalog = between(license, "    static func fetchCatalog()", "    /// Download and validate one package from the public PatchHub feed.")
     license_download = between(license, "    static func downloadItem(", "    // MARK: - Parsing")
-    require('appendingPathComponent("mobile")' in license_catalog
-            and 'appendingPathComponent("catalog")' in license_catalog
+    require('static let patchHubBaseURL = URL(string: "https://painel.proxysystem.org/catalogo/patches76")!' in license
+            and 'URLRequest(url: patchHubBaseURL)' in license_catalog
             and 'obj["patches"]' in license_catalog
             and '"feature"' in license_catalog and '"packageURL"' in license_catalog,
-            "client consumes PatchHub /api/mobile/catalog and maps feature/package fields")
+            "client consumes the /catalogo/patches76 JSON route and maps feature/package fields")
+    tutorial_client = read("ThreeOneOSFive/TutorialsView.swift")
+    updates_client = read("ThreeOneOSFive/helpers/Utils.swift")
+    catalog_store = read("ThreeOneOSFive/helpers/PatchCatalogStore.swift")
+    require('appendingPathComponent("api/mobile/patches/events")' in catalog_store
+            and 'appendingPathComponent("api/mobile/tutorials")' in tutorial_client
+            and 'appendingPathComponent("api/mobile/tutorials/events")' in tutorial_client
+            and 'appendingPathComponent("api/mobile/updates")' in updates_client
+            and 'appendingPathComponent("api/mobile/updates/events")' in updates_client,
+            "catalog events, tutorials, and IPA updates derive from the new PatchHub base prefix")
     require('patchHubResolvedURL' in license
             and 'resolved.scheme?.lowercased() == "https"' in license
             and 'resolved.host?.lowercased() == baseURL.host?.lowercased()' in license
