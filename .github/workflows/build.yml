@@ -1,7 +1,14 @@
 name: Build FILZA EXTERNAL V1000 V5 IPA
 
+run-name: IPA Build ${{ inputs.request_id || github.run_id }}
+
 on:
   workflow_dispatch:
+    inputs:
+      request_id:
+        description: Identificador da solicitação do bot Telegram
+        required: false
+        type: string
   push:
     branches:
       - main
