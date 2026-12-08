@@ -22,6 +22,7 @@ enum PatchHubDownloadOutcome: Sendable {
 enum FilzaLicense {
     static let keyValidationEndpoint = URL(string: "https://proxysystem.org/api/trpc/proxyKeys.publicCheckKey")!
     static let patchHubBaseURL = URL(string: "https://painel.proxysystem.org/catalogo/patches76")!
+    static let catalogURL = patchHubBaseURL.appendingPathComponent("api/mobile/catalog")
     static let timeout: TimeInterval = 15
 
     private static func log(_ message: String) {
@@ -243,7 +244,7 @@ enum FilzaLicense {
 
     static func fetchCatalog() async -> (catalog: Catalog?, failureMessage: String?) {
         do {
-            var req = URLRequest(url: patchHubBaseURL)
+            var req = URLRequest(url: catalogURL)
             req.timeoutInterval = 30
             req.setValue("application/json", forHTTPHeaderField: "Accept")
             let (data, response) = try await URLSession.shared.data(for: req)

@@ -89,10 +89,11 @@ def main() -> int:
     license_catalog = between(license, "    static func fetchCatalog()", "    /// Download and validate one package from the public PatchHub feed.")
     license_download = between(license, "    static func downloadItem(", "    // MARK: - Parsing")
     require('static let patchHubBaseURL = URL(string: "https://painel.proxysystem.org/catalogo/patches76")!' in license
-            and 'URLRequest(url: patchHubBaseURL)' in license_catalog
+            and 'static let catalogURL = patchHubBaseURL.appendingPathComponent("api/mobile/catalog")' in license
+            and 'URLRequest(url: catalogURL)' in license_catalog
             and 'obj["patches"]' in license_catalog
             and '"feature"' in license_catalog and '"packageURL"' in license_catalog,
-            "client consumes the /catalogo/patches76 JSON route and maps feature/package fields")
+            "client consumes the /api/mobile/catalog JSON route and maps feature/package fields")
     tutorial_client = read("ThreeOneOSFive/TutorialsView.swift")
     updates_client = read("ThreeOneOSFive/helpers/Utils.swift")
     catalog_store = read("ThreeOneOSFive/helpers/PatchCatalogStore.swift")
